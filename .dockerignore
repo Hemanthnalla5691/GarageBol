@@ -1,0 +1,13 @@
+.env
+.git
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+.pytest_cache/
+.streamlit_cache/
+*.zip
+*.log
+.DS_Store
