@@ -61,18 +61,17 @@ def _job_card(job: dict, tab: str) -> None:
             f'<div class="gb-meta">{ui.esc(job["job_card_number"])} · 🕒 {ui.esc(ui.fmt_ist(job["created_at"]))}</div>{mech}',
             unsafe_allow_html=True,
         )
-        c1, c2 = st.columns(2)
         jid = job["id"]
-        if tab == "Waiting Approval":
-            if approved:
+        if tab == "Waiting Approval" and not approved:
+            st.button("📋 Open Estimate", key=f"act_{tab}_{jid}", type="primary", on_click=ui.goto, args=("estimate", jid))
+        else:
+            c1, c2 = st.columns(2)
+            if tab == "Waiting Approval":
                 c1.button("👷 Assign Mechanic", key=f"act_{tab}_{jid}", type="primary", on_click=ui.goto,
                           args=("mechanic", jid), kwargs={"nav_mech_view": "assign"})
             else:
-                c1.button("📋 Open Estimate", key=f"act_{tab}_{jid}", type="primary", on_click=ui.goto, args=("estimate", jid))
-        else:
-            c1.button("🔧 Track", key=f"act_{tab}_{jid}", type="primary", on_click=ui.goto,
-                      args=("mechanic", jid), kwargs={"nav_mech_view": "track", "mech_filter": "all"})
-        if not (tab == "Waiting Approval" and not approved):
+                c1.button("🔧 Track", key=f"act_{tab}_{jid}", type="primary", on_click=ui.goto,
+                          args=("mechanic", jid), kwargs={"nav_mech_view": "track", "mech_filter": "all"})
             c2.button("📋 Estimate / WhatsApp", key=f"est_{tab}_{jid}", on_click=ui.goto, args=("estimate", jid))
 
 
@@ -129,12 +128,14 @@ def render() -> None:
 
     st.markdown("### ⚡ One-tap Sample Voice Inputs")
     st.caption("No microphone needed - tap a sample to create a real job card in MongoDB.")
-    for n, (label, text) in enumerate(SAMPLES, 1):
-        with st.container(border=True):
-            st.markdown(f'<div class="gb-card-title">Sample {n}: {ui.esc(label)}</div>'
-                        f'<div class="gb-meta">“{ui.esc(text)}”</div>', unsafe_allow_html=True)
-            if st.button(f"▶ Use Sample {n}", key=f"sample_btn_{n}"):
-                _create(text, "sample_input")
+    sample_cols = st.columns(len(SAMPLES))
+    for n, ((label, text), scol) in enumerate(zip(SAMPLES, sample_cols), 1):
+        with scol:
+            with st.container(border=True):
+                st.markdown(f'<div class="gb-card-title">Sample {n}: {ui.esc(label)}</div>'
+                            f'<div class="gb-meta">“{ui.esc(text)}”</div>', unsafe_allow_html=True)
+                if st.button(f"▶ Use Sample {n}", key=f"sample_btn_{n}"):
+                    _create(text, "sample_input")
 
     last = st.session_state.get("last_created")
     if last:
@@ -166,5 +167,10 @@ def render() -> None:
     shown = [j for j in jobs if j["status"] == tab]
     if not shown:
         st.info(f"No vehicles in “{tab}” right now.", icon="🛵")
-    for job in shown:
-        _job_card(job, tab)
+    elif len(shown) == 1:
+        _job_card(shown[0], tab)
+    else:
+        grid = st.columns(2)
+        for idx, job in enumerate(shown):
+            with grid[idx % 2]:
+                _job_card(job, tab)

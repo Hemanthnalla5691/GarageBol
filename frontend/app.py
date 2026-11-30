@@ -11,7 +11,7 @@ if str(ROOT) not in sys.path:
 
 import streamlit as st  # noqa: E402
 
-st.set_page_config(page_title="GarageBol", page_icon="🏍️", layout="centered", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="GarageBol", page_icon="🏍️", layout="wide", initial_sidebar_state="collapsed")
 
 from frontend import api_client as api  # noqa: E402
 from frontend.components import ui  # noqa: E402

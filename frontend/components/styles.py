@@ -37,7 +37,7 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
 }}
 [data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDecoration"], #MainMenu, footer,
 [data-testid="stSidebar"], [data-testid="collapsedControl"], [data-testid="stSidebarCollapsedControl"] {{ display: none !important; }}
-.block-container {{ padding: 0.75rem 1rem 5rem 1rem !important; max-width: 980px !important; }}
+.block-container {{ padding: 1rem 2rem 4rem 2rem !important; max-width: 100% !important; width: 100% !important; }}
 h1, h2, h3, h4 {{ color: var(--gb-charcoal) !important; font-weight: 800 !important; letter-spacing: -0.01em; }}
 h3 {{ font-size: 1.25rem !important; margin: 1rem 0 0.4rem !important; padding: 0 !important; }}
 p, label, li, span {{ font-size: 16px; }}
