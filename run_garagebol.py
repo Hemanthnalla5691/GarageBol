@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""One-command launcher for GarageBol.
+"""One-command launcher for GarageBol (also supports `streamlit run run_garagebol.py`).
 
     python run_garagebol.py
 
-1. checks that .env exists and MONGODB_URI is a real MongoDB Atlas connection string
-2. pings MongoDB Atlas and seeds the reference data (idempotent)
+1. checks that .env exists and MONGODB_URI is a valid MongoDB connection string
+2. pings MongoDB and seeds the reference data (idempotent)
 3. starts FastAPI (http://127.0.0.1:8000) and waits for /health
 4. starts Streamlit (http://localhost:8501) and opens your browser
 5. Ctrl+C stops both cleanly
@@ -12,10 +12,12 @@
 from __future__ import annotations
 
 import os
+import runpy
 import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import webbrowser
@@ -23,9 +25,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
-sys.path.insert(0, str(ROOT))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 API_HOST, API_PORT, UI_PORT = "127.0.0.1", 8000, 8501
+_EMBEDDED_LOCK = threading.Lock()
 
 
 def fail(message: str) -> "None":
@@ -37,6 +41,32 @@ def port_busy(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.settimeout(0.5)
         return s.connect_ex((API_HOST, port)) == 0
+
+
+def _ensure_embedded_api() -> None:
+    """When launched via `streamlit run run_garagebol.py` (e.g. Streamlit Cloud),
+    start FastAPI once in a background daemon thread before running frontend/app.py."""
+    with _EMBEDDED_LOCK:
+        if port_busy(API_PORT):
+            return
+        os.environ.setdefault("API_INTERNAL_URL", f"http://{API_HOST}:{API_PORT}")
+
+        def _serve() -> None:
+            import uvicorn
+
+            uvicorn.run("backend.main:app", host=API_HOST, port=API_PORT, log_level="warning")
+
+        threading.Thread(target=_serve, daemon=True, name="garagebol-api").start()
+        health_url = f"http://{API_HOST}:{API_PORT}/health"
+        deadline = time.time() + 25
+        while time.time() < deadline:
+            try:
+                with urllib.request.urlopen(health_url, timeout=2) as resp:
+                    if resp.status == 200:
+                        return
+            except Exception:
+                pass
+            time.sleep(0.3)
 
 
 def stop(proc: subprocess.Popen | None, name: str) -> None:
@@ -67,21 +97,21 @@ def main() -> None:
     ok, message = config.validate_atlas_uri()
     if not ok:
         fail(f"MONGODB_URI problem: {message}")
-    print("✔ .env found, MONGODB_URI looks like a MongoDB Atlas SRV string")
+    print("✔ .env found, MONGODB_URI is valid")
 
     # 2. Atlas ping + seed ----------------------------------------------------
     from backend.database import AtlasConnectionError, ensure_indexes, get_db, ping
     from backend.seed_db import seed
 
-    print("… contacting MongoDB Atlas (can take a few seconds)")
+    print("… contacting MongoDB (can take a few seconds)")
     try:
         latency = ping()
         db = get_db()
         ensure_indexes(db)
         result = seed(db)
     except AtlasConnectionError as exc:
-        fail(f"Cannot use MongoDB Atlas:\n   {exc}")
-    print(f"✔ Atlas ping OK ({latency} ms) · database '{config.DB_NAME}' · "
+        fail(f"Cannot use MongoDB:\n   {exc}")
+    print(f"✔ MongoDB ping OK ({latency} ms) · database '{config.DB_NAME}' · "
           f"{result['spare_parts_total']} spare parts, {result['mechanics_total']} mechanics")
 
     # 3. FastAPI --------------------------------------------------------------
@@ -144,3 +174,7 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+else:
+    # Executed by `streamlit run run_garagebol.py` (e.g., Streamlit Community Cloud)
+    _ensure_embedded_api()
+    runpy.run_path(str(ROOT / "frontend" / "app.py"), run_name="__main__")
