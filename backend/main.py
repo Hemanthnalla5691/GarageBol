@@ -5,6 +5,7 @@ Run with:  uvicorn backend.main:app --host 127.0.0.1 --port 8000
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -22,17 +23,21 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Connect to Atlas, create indexes and seed on startup - never crash if Atlas is unreachable."""
+    """Connect to Atlas, create indexes and seed in the background so /health binds immediately."""
     app.state.startup_error = None
-    try:
-        init_atlas()
-        log.info("MongoDB Atlas ready (db=%s)", config.DB_NAME)
-    except AtlasConnectionError as exc:
-        app.state.startup_error = str(exc)
-        log.error("MongoDB Atlas is not available: %s", exc)
-    except PyMongoError as exc:
-        app.state.startup_error = diagnose(exc)
-        log.error("MongoDB Atlas startup error: %s", app.state.startup_error)
+
+    def _bg_init() -> None:
+        try:
+            init_atlas()
+            log.info("MongoDB ready (db=%s)", config.DB_NAME)
+        except AtlasConnectionError as exc:
+            app.state.startup_error = str(exc)
+            log.error("MongoDB is not available: %s", exc)
+        except PyMongoError as exc:
+            app.state.startup_error = diagnose(exc)
+            log.error("MongoDB startup error: %s", app.state.startup_error)
+
+    threading.Thread(target=_bg_init, daemon=True, name="garagebol-db-init").start()
     yield
 
 

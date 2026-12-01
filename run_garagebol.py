@@ -52,21 +52,32 @@ def _ensure_embedded_api() -> None:
         os.environ.setdefault("API_INTERNAL_URL", f"http://{API_HOST}:{API_PORT}")
 
         def _serve() -> None:
+            import asyncio
             import uvicorn
 
-            uvicorn.run("backend.main:app", host=API_HOST, port=API_PORT, log_level="warning")
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            cfg = uvicorn.Config(
+                "backend.main:app",
+                host=API_HOST,
+                port=API_PORT,
+                log_level="warning",
+                loop="asyncio",
+            )
+            server = uvicorn.Server(cfg)
+            loop.run_until_complete(server.serve())
 
         threading.Thread(target=_serve, daemon=True, name="garagebol-api").start()
         health_url = f"http://{API_HOST}:{API_PORT}/health"
-        deadline = time.time() + 25
+        deadline = time.time() + 8
         while time.time() < deadline:
             try:
-                with urllib.request.urlopen(health_url, timeout=2) as resp:
+                with urllib.request.urlopen(health_url, timeout=1.5) as resp:
                     if resp.status == 200:
                         return
             except Exception:
                 pass
-            time.sleep(0.3)
+            time.sleep(0.2)
 
 
 def stop(proc: subprocess.Popen | None, name: str) -> None:
