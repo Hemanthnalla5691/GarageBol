@@ -183,9 +183,18 @@ def main() -> None:
         print("Bye 👋")
 
 
-if __name__ == "__main__":
-    main()
-else:
+def _running_inside_streamlit() -> bool:
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+
+        return get_script_run_ctx() is not None
+    except Exception:
+        return False
+
+
+if _running_inside_streamlit():
     # Executed by `streamlit run run_garagebol.py` (e.g., Streamlit Community Cloud)
     _ensure_embedded_api()
     runpy.run_path(str(ROOT / "frontend" / "app.py"), run_name="__main__")
+elif __name__ == "__main__":
+    main()
